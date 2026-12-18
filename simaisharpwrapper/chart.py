@@ -57,12 +57,15 @@ class Location:
         self.index = index
         self.group = group
     def __repr__(self):
-        return f"Location(index={self.index}, group={self.group})"
+        return f"index={self.index}, group={self.group}"
 
 class Slide_Segment:
     def __init__(self, vertices: List[Location], slide_type: int):
         self.vertices = vertices
         self.slide_type = slide_type
+
+    def __repr__(self):
+        return f"vertices={self.vertices}, slide_type={self.slide_type}"
 
 class Slide_Path:
     def __init__(self, start_location: Location, segments: List[Slide_Segment], delay: float, duration: float, type: int):
@@ -71,6 +74,9 @@ class Slide_Path:
         self.delay = delay
         self.duration = duration
         self.type = type
+
+    def __repr__(self):
+        return f"start_location={self.start_location}, segments={self.segments}, delay={self.delay}, duration={self.duration}, type={self.type}"
 
 class Note:
     def __init__(self, location: Location, appearance: int, type: int, length: Optional[float], slide_morph: int, slide_path: List[Slide_Path], style: int):
@@ -82,7 +88,7 @@ class Note:
         self.slide_path = slide_path
         self.style = style
     def __repr__(self):
-        return f"Note(location={self.location}, appearance={self.appearance}, type={self.type}, length={self.length}, slide_morph={self.slide_morph}, slide_path={self.slide_path}, style={self.style})"
+        return f"location={self.location}, appearance={self.appearance}, type={self.type}, length={self.length}, slide_morph={self.slide_morph}, slide_path={self.slide_path}, style={self.style}"
 
 class TimingChange:
     def __init__(self, time: float, tempo: float, subdivisions: float):
@@ -90,12 +96,19 @@ class TimingChange:
         self.tempo = tempo
         self.subdivisions = subdivisions
 
+    def __repr__(self):
+        return f"TimingChange(time={self.time}, tempo={self.tempo}, subdivisions={self.subdivisions})"
+
 class NoteCollection:
     def __init__(self, time: float, each_style: int, notes: List[Note]):
         self.time = time
         self.each_style = each_style
         self.notes = notes
         self.is_each = ((len(notes) > 1 and each_style == 0) or (each_style == 2)) and not (each_style == 1)
+        # slide paths are each if their stars are each, or if they share one star
+        slide_notes = [n for n in notes if len(n.slide_path) > 0]
+        self.is_slide_each = ((self.is_each and len(slide_notes) > 1)
+            or any(len(n.slide_path) > 1 for n in slide_notes))
     
     def __iter__(self):
         return iter(self.notes)
@@ -105,6 +118,9 @@ class NoteCollection:
     
     def __getitem__(self, index):
         return self.notes[index]
+    
+    def __repr__(self):
+        return f"NoteCollection(time={self.time}, each_style={self.each_style}, is_each={self.is_each}, notes={self.notes})"
         
 class Chart:
     def __init__(self, finish_timing: float, note_collection: List[NoteCollection], timing_changes: List[TimingChange]):
@@ -120,6 +136,9 @@ class Chart:
     
     def __getitem__(self, index):
         return self.note_collection[index]
+    
+    def __repr__(self):
+        return f"Chart(finish_timing={self.finish_timing}, timing_changes={self.timing_changes}, note_collection={self.note_collection})"
 
 def convert(data: dict) -> Chart:
     timing_changes = []
@@ -191,9 +210,14 @@ def convert(data: dict) -> Chart:
             notes=notes
         )
         note_collections.append(note_collection)
+    finish_timing = data['finishTiming']
+    for nc in note_collections:
+        for note in nc:
+            duration = max([note.length] + [sp.delay + sp.duration for sp in note.slide_path])
+            finish_timing = max(finish_timing, nc.time + duration)
     
     chart = Chart(
-        finish_timing=data['finishTiming'],
+        finish_timing=finish_timing,
         note_collection=note_collections,
         timing_changes=timing_changes
     )
